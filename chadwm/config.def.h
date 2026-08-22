@@ -37,7 +37,7 @@ static const int new_window_attach_on_end = 0; /*  1 means the new window will a
 #define ICONSIZE 19   /* icon size */
 #define ICONSPACING 8 /* space between icon and title */
 
-static const char *fonts[]          = {"JetBrains Mono:style:medium:size=12", "Symbols Nerd Font Mono:style:regular:size=12" };
+static const char *fonts[]          = { "JetBrainsMono Nerd Font Propo", "JetBrains Mono:style:medium:size=12"};
 
 // theme
 #include "themes/dracula.h"
@@ -82,8 +82,7 @@ static const int ulineall               = 0; /* 1 to show underline on all tags,
 
 static const Rule rules[] = {
     /* xprop(1):
-     *	WM_CLASS(STRING) = instance, class
-     *	WM_NAME(STRING) = title
+     *		WM_NAME(STRING) = title
      */
     /* class      instance    title       tags mask     iscentered   isfloating   monitor */
     { "Gimp",     NULL,       NULL,       0,            0,           1,           -1 },
