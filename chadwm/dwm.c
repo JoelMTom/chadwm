@@ -132,7 +132,14 @@ enum {
   NetCurrentDesktop,
   NetLast
 };                                           /* EWMH atoms */
-enum { Manager, Xembed, XembedInfo, XLast }; /* Xembed atoms */
+enum {
+  Manager,
+  Xembed,
+  XembedInfo,
+  SettingsCommand,
+  SettingsState,
+  XLast
+}; /* Xembed atoms */
 enum {
   WMProtocols,
   WMDelete,
@@ -461,6 +468,129 @@ struct NumTags {
 };
 
 /* function implementations */
+static char lastsettings[512] = "";
+
+void publishsettings(void) {
+  unsigned int i, layout = 0;
+  char state[512];
+
+  if (!selmon)
+    return;
+  for (i = 0; i < LENGTH(layouts) - 1; i++)
+    if (selmon->lt[selmon->sellt] == &layouts[i]) {
+      layout = i;
+      break;
+    }
+  snprintf(state, sizeof(state),
+           "{\"layout\":%u,\"mfact\":%.2f,\"nmaster\":%d,"
+           "\"inner\":%d,\"outer\":%d,\"gaps\":%d,\"border\":%u,"
+           "\"showbar\":%d,\"showtab\":%d,\"tag\":%d,\"topbar\":%d}",
+           layout, selmon->mfact, selmon->nmaster,
+           selmon->gappih, selmon->gappoh, enablegaps ? 1 : 0,
+           selmon->borderpx, selmon->showbar ? 1 : 0, selmon->showtab,
+           selmon->pertag->curtag ? (int)selmon->pertag->curtag - 1 : -1,
+           selmon->topbar ? 1 : 0);
+  if (strcmp(state, lastsettings) != 0) {
+    XChangeProperty(dpy, root, xatom[SettingsState], XA_STRING, 8,
+                    PropModeReplace, (unsigned char *)state, strlen(state));
+    strcpy(lastsettings, state);
+  }
+}
+
+void applysettingsline(char *line) {
+  char cmd[32], arg[64];
+  int count = sscanf(line, "%31s %63s", cmd, arg);
+  int n;
+  float f;
+
+  if (count < 1)
+    return;
+  if (!strcmp(cmd, "layout") && count == 2 &&
+      sscanf(arg, "%d", &n) == 1 && n >= 0 &&
+      n < (int)LENGTH(layouts) - 1) {
+    setlayout(&(Arg){.v = &layouts[n]});
+  } else if (!strcmp(cmd, "mfact") && count == 2 &&
+             sscanf(arg, "%f", &f) == 1) {
+    if (f < 0.05f)
+      f = 0.05f;
+    if (f > 0.95f)
+      f = 0.95f;
+    selmon->mfact = selmon->pertag->mfacts[selmon->pertag->curtag] = f;
+    arrange(selmon);
+  } else if (!strcmp(cmd, "nmaster") && count == 2 &&
+             sscanf(arg, "%d", &n) == 1) {
+    n = MAX(0, MIN(n, 9));
+    selmon->nmaster = selmon->pertag->nmasters[selmon->pertag->curtag] = n;
+    arrange(selmon);
+  } else if (!strcmp(cmd, "inner") && count == 2 &&
+             sscanf(arg, "%d", &n) == 1) {
+    n = MAX(0, MIN(n, 64));
+    setgaps(selmon->gappoh, selmon->gappov, n, n);
+  } else if (!strcmp(cmd, "outer") && count == 2 &&
+             sscanf(arg, "%d", &n) == 1) {
+    n = MAX(0, MIN(n, 64));
+    setgaps(n, n, selmon->gappih, selmon->gappiv);
+  } else if (!strcmp(cmd, "gaps") && count == 2 &&
+             sscanf(arg, "%d", &n) == 1) {
+    n = !!n;
+    if (n != !!enablegaps)
+      togglegaps(NULL);
+  } else if (!strcmp(cmd, "border") && count == 2 &&
+             sscanf(arg, "%d", &n) == 1) {
+    int delta;
+    n = MAX(0, MIN(n, 16));
+    delta = n - (int)selmon->borderpx;
+    if (delta != 0)
+      setborderpx(&(Arg){.i = delta});
+  } else if (!strcmp(cmd, "showbar") && count == 2 &&
+             sscanf(arg, "%d", &n) == 1) {
+    n = !!n;
+    if (n != selmon->showbar)
+      togglebar(NULL);
+  } else if (!strcmp(cmd, "showtab") && count == 2 &&
+             sscanf(arg, "%d", &n) == 1) {
+    if (n == 0 || n == 1 || n == 3) {
+      selmon->showtab = n;
+      arrange(selmon);
+    }
+  } else if (!strcmp(cmd, "reset")) {
+    setlayout(&(Arg){.v = &layouts[0]});
+    selmon->nmaster = selmon->pertag->nmasters[selmon->pertag->curtag] = 1;
+    selmon->mfact = selmon->pertag->mfacts[selmon->pertag->curtag] = 0.50f;
+    enablegaps = 1;
+    if (selmon->borderpx != (unsigned int)borderpx)
+      setborderpx(&(Arg){.i = (int)borderpx - (int)selmon->borderpx});
+    if (selmon->showbar != showbar)
+      togglebar(NULL);
+    selmon->showtab = showtab;
+    setgaps(gappoh, gappov, gappih, gappiv);
+    arrange(selmon);
+  }
+  publishsettings();
+}
+
+void applysettings(void) {
+  Atom actual;
+  int format;
+  unsigned long n, left;
+  unsigned char *data = NULL;
+  char buf[256], *line;
+
+  if (XGetWindowProperty(dpy, root, xatom[SettingsCommand], 0, 1024, True,
+                         AnyPropertyType, &actual, &format, &n, &left,
+                         &data) != Success ||
+      !data)
+    return;
+  if (format == 8 && n > 0) {
+    size_t len = n < sizeof(buf) - 1 ? n : sizeof(buf) - 1;
+    memcpy(buf, data, len);
+    buf[len] = '\0';
+    for (line = strtok(buf, "\r\n;"); line; line = strtok(NULL, "\r\n;"))
+      applysettingsline(line);
+  }
+  XFree(data);
+}
+
 void applyrules(Client *c) {
   const char *class, *instance;
   unsigned int i;
@@ -576,6 +706,7 @@ void arrange(Monitor *m) {
   } else
     for (m = mons; m; m = m->next)
       arrangemon(m);
+  publishsettings();
 }
 
 void arrangemon(Monitor *m) {
@@ -2441,6 +2572,11 @@ void propertynotify(XEvent *e) {
     resizebarwin(selmon);
     updatesystray();
   }
+  if ((ev->window == root) && (ev->atom == xatom[SettingsCommand]) &&
+      (ev->state == PropertyNewValue)) {
+    applysettings();
+    return;
+  }
   if ((ev->window == root) && (ev->atom == XA_WM_NAME))
     updatestatus();
   else if (ev->state == PropertyDelete)
@@ -2935,6 +3071,9 @@ void setup(void) {
   xatom[Manager] = XInternAtom(dpy, "MANAGER", False);
   xatom[Xembed] = XInternAtom(dpy, "_XEMBED", False);
   xatom[XembedInfo] = XInternAtom(dpy, "_XEMBED_INFO", False);
+  xatom[SettingsCommand] =
+      XInternAtom(dpy, "_CHADWM_SETTINGS_COMMAND", False);
+  xatom[SettingsState] = XInternAtom(dpy, "_CHADWM_SETTINGS_STATE", False);
   netatom[NetDesktopViewport] = XInternAtom(dpy, "_NET_DESKTOP_VIEWPORT", False);
   netatom[NetNumberOfDesktops] = XInternAtom(dpy, "_NET_NUMBER_OF_DESKTOPS", False);
   netatom[NetCurrentDesktop] = XInternAtom(dpy, "_NET_CURRENT_DESKTOP", False);
@@ -2985,6 +3124,7 @@ void setup(void) {
   XSelectInput(dpy, root, wa.event_mask);
   grabkeys();
   focus(NULL);
+  publishsettings();
 }
 void
 setviewport(void){

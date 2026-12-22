@@ -1,0 +1,11 @@
+#!/bin/bash
+
+# colors
+
+black=#161616
+green=#25be6a
+white=#b6b8bb
+grey=#252525
+blue=#78a9ff
+red=#ee5396
+darkblue=$blue

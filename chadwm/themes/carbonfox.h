@@ -1,0 +1,12 @@
+static const char black[]       = "#161616";
+static const char white[]       = "#b6b8bb";
+static const char gray2[]       = "#252525"; // unfocused window border
+static const char gray3[]       = "#535353";
+static const char gray4[]       = "#7b7c7e";
+static const char blue[]        = "#78a9ff";  // focused window border
+static const char green[]       = "#25be6a";
+static const char red[]         = "#ee5396";
+static const char orange[]      = "#3ddbd9";
+static const char yellow[]      = "#08bdba";
+static const char pink[]        = "#be95ff";
+static const char col_borderbar[]  = "#161616"; // inner border
